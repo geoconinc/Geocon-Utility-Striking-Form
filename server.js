@@ -17,7 +17,7 @@ const PORT = process.env.PORT || 3000;
 // otherwise drafts go to disk and development works offline.
 const draftStore = process.env.AZURE_STORAGE_CONNECTION_STRING ? azureDraftStore : fileDraftStore;
 
-const MAX_IMAGE_SIZE_BYTES = (parseInt(process.env.MAX_IMAGE_SIZE_MB || "20", 10) || 20) * 1024 * 1024;
+const MAX_IMAGE_SIZE_BYTES = (parseInt(process.env.MAX_IMAGE_SIZE_MB || "25", 10) || 25) * 1024 * 1024;
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -27,6 +27,29 @@ const upload = multer({
     else cb(new Error("Only image files are allowed."));
   },
 });
+
+function uploadPhotos(req, res, next) {
+  upload.array("photos", 20)(req, res, (err) => {
+    if (!err) {
+      next();
+      return;
+    }
+
+    const limitMb = Math.round(MAX_IMAGE_SIZE_BYTES / (1024 * 1024));
+    if (err.code === "LIMIT_FILE_SIZE") {
+      res.status(413).json({
+        success: false,
+        error: `A photo is too large. Maximum size is ${limitMb} MB per photo.`,
+      });
+      return;
+    }
+
+    res.status(400).json({
+      success: false,
+      error: err.message || "Could not upload the photos.",
+    });
+  });
+}
 
 function createTransporter() {
   return nodemailer.createTransport({
@@ -113,7 +136,7 @@ async function sendEmail(data, files = []) {
 
 app.use(express.static(path.join(__dirname)));
 
-app.post("/api/submit", upload.array("photos", 20), async (req, res) => {
+app.post("/api/submit", uploadPhotos, async (req, res) => {
   try {
     const data = req.body;
     const files = req.files || [];
@@ -130,7 +153,7 @@ app.post("/api/submit", upload.array("photos", 20), async (req, res) => {
 // Local mirrors of netlify/functions/submit-report.js and draft.js for the
 // injury and offensive behavior forms. The /api/submit route above is untouched
 // and still serves the utility strike form.
-app.post("/api/submit-report", upload.array("photos", 20), async (req, res) => {
+app.post("/api/submit-report", uploadPhotos, async (req, res) => {
   try {
     const files = (req.files || []).map((file, index) => ({
       filename: file.originalname || `photo-${index + 1}.jpg`,

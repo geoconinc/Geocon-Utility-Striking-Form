@@ -1,4 +1,7 @@
 document.addEventListener("DOMContentLoaded", () => {
+  const { SUBMIT_TIMEOUT_MS, withTimeout, fetchWithTimeout, describeSubmitFailure, clearSubmitError, showSubmitError } =
+    SubmitHelpers;
+
   const form = document.getElementById("strikeForm");
   const locatorRadios = document.querySelectorAll('input[name="privateLocator"]');
   const locatorHiredGroup = document.getElementById("locatorHiredGroup");
@@ -51,8 +54,10 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   function handleFiles(fileList) {
-    Array.from(fileList).forEach((file) => {
-      if (!file.type.startsWith("image/")) return;
+    const { accepted, message } = PhotoLimits.takePhotosWithinLimit(fileList);
+    PhotoLimits.setPhotoSizeError(uploadArea, message);
+
+    accepted.forEach((file) => {
       uploadedFiles.push(file);
       renderThumbnail(file, uploadedFiles.length - 1);
     });
@@ -146,11 +151,37 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    const formData = gatherFormData();
-    submitReport(formData);
+    clearSubmitError(form);
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Submitting…";
+
+    prepareAndSubmit();
   });
 
-  function gatherFormData() {
+  async function prepareAndSubmit() {
+    const deadline = Date.now() + SUBMIT_TIMEOUT_MS;
+    let photos;
+    try {
+      photos = await withTimeout(
+        PhotoLimits.preparePhotosForUpload(uploadedFiles.filter(Boolean)),
+        deadline - Date.now()
+      );
+    } catch (err) {
+      if (err.message && err.message.includes("timed out")) {
+        showSubmitError(form, describeSubmitFailure({ err }));
+      } else {
+        PhotoLimits.setPhotoSizeError(uploadArea, err.message);
+        uploadArea.closest(".field").scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Submit";
+      return;
+    }
+
+    submitReport(gatherFormData(photos), deadline);
+  }
+
+  function gatherFormData(photos) {
     const data = new FormData();
 
     data.append("projectNumber", getValue("projectNumber"));
@@ -181,7 +212,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     data.append("description", getValue("description"));
 
-    uploadedFiles.filter(Boolean).forEach((file) => {
+    photos.forEach((file) => {
       data.append("photos", file);
     });
 
@@ -193,34 +224,41 @@ document.addEventListener("DOMContentLoaded", () => {
     return el ? el.value.trim() : "";
   }
 
-  async function submitReport(formData) {
+  async function submitReport(formData, deadline = Date.now() + SUBMIT_TIMEOUT_MS) {
     submitBtn.disabled = true;
     submitBtn.textContent = "Submitting…";
 
+    let response;
+    let bodyText = "";
     try {
       const isLocalExpress = window.location.port === "3000" && window.location.hostname === "localhost";
       const submitUrl = isLocalExpress ? "/api/submit" : "/.netlify/functions/submit";
-      const res = await fetch(submitUrl, {
-        method: "POST",
-        body: formData,
-      });
+      response = await fetchWithTimeout(
+        submitUrl,
+        {
+          method: "POST",
+          body: formData,
+        },
+        deadline - Date.now()
+      );
 
-      const text = await res.text();
-      let result;
+      bodyText = await response.text();
+      let result = {};
       try {
-        result = text ? JSON.parse(text) : {};
+        result = bodyText ? JSON.parse(bodyText) : {};
       } catch (e) {
-        console.error("Server response was not JSON. Status:", res.status, "Body:", text);
-        throw new Error("Server returned an invalid response. Check the browser console (F12) for details.");
+        console.error("Server response was not JSON. Status:", response.status, "Body:", bodyText);
+        throw new Error(describeSubmitFailure({ response, bodyText }));
       }
 
-      if (!res.ok || !result.success) {
-        throw new Error(result.error || "Server returned an error.");
+      if (!response.ok || !result.success) {
+        throw new Error(describeSubmitFailure({ response, bodyText }));
       }
 
+      clearSubmitError(form);
       showSuccess();
     } catch (err) {
-      alert("Submission failed: " + err.message + "\nPlease try again.");
+      showSubmitError(form, describeSubmitFailure({ err, response, bodyText }));
       submitBtn.disabled = false;
       submitBtn.textContent = "Submit";
     }

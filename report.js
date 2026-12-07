@@ -15,6 +15,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const form = document.querySelector("form[data-report]");
   if (!form) return;
 
+  const {
+    SUBMIT_TIMEOUT_MS,
+    withTimeout,
+    fetchWithTimeout,
+    describeSubmitFailure,
+    clearSubmitError,
+    showSubmitError,
+  } = SubmitHelpers;
+
   const submitBtn = form.querySelector(".submit-btn");
   const successOverlay = document.getElementById("successOverlay");
 
@@ -31,8 +40,35 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    submitReport(gatherFormData(form, getPhotos()));
+    clearSubmitError(form);
+    submitWithPhotos(getPhotos());
   });
+
+  async function submitWithPhotos(selected) {
+    const uploadArea = form.querySelector("#uploadArea");
+    const deadline = Date.now() + SUBMIT_TIMEOUT_MS;
+    let photos = selected;
+
+    if (uploadArea) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Submitting…";
+      try {
+        photos = await withTimeout(PhotoLimits.preparePhotosForUpload(selected), deadline - Date.now());
+      } catch (err) {
+        if (err.message && err.message.includes("timed out")) {
+          showSubmitError(form, describeSubmitFailure({ err }));
+        } else {
+          PhotoLimits.setPhotoSizeError(uploadArea, err.message);
+          uploadArea.closest(".field").scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Submit";
+        return;
+      }
+    }
+
+    submitReport(gatherFormData(form, photos), deadline);
+  }
 
   const revalidate = (event) => {
     const wrapper = event.target.closest(".field");
@@ -41,30 +77,35 @@ document.addEventListener("DOMContentLoaded", () => {
   form.addEventListener("input", revalidate);
   form.addEventListener("change", revalidate);
 
-  async function submitReport(formData) {
+  async function submitReport(formData, deadline = Date.now() + SUBMIT_TIMEOUT_MS) {
     submitBtn.disabled = true;
     submitBtn.textContent = "Submitting…";
 
+    let response;
+    let bodyText = "";
     try {
       // netlify.toml rewrites this to the function in production, and server.js
       // serves it directly in local development, so one URL works in both.
-      const res = await fetch("/api/submit-report", { method: "POST", body: formData });
-      const text = await res.text();
+      response = await fetchWithTimeout(
+        "/api/submit-report",
+        { method: "POST", body: formData },
+        deadline - Date.now()
+      );
+      bodyText = await response.text();
 
-      let result;
+      let result = {};
       try {
-        result = text ? JSON.parse(text) : {};
+        result = bodyText ? JSON.parse(bodyText) : {};
       } catch (err) {
-        console.error("Server response was not JSON. Status:", res.status, "Body:", text);
-        throw new Error(
-          res.status === 413
-            ? "Your photos are too large to upload. Please remove some and try again."
-            : "Server returned an invalid response. Check the browser console (F12) for details."
-        );
+        console.error("Server response was not JSON. Status:", response.status, "Body:", bodyText);
+        throw new Error(describeSubmitFailure({ response, bodyText }));
       }
 
-      if (!res.ok || !result.success) throw new Error(result.error || "Server returned an error.");
+      if (!response.ok || !result.success) {
+        throw new Error(describeSubmitFailure({ response, bodyText }));
+      }
 
+      clearSubmitError(form);
       submitBtn.disabled = false;
       submitBtn.textContent = "Submit";
       // The saved copy is consumed once the report sends, so going back in the
@@ -75,7 +116,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // instead of a filled-in form they might resubmit.
       setTimeout(() => window.location.assign("index.html"), RETURN_TO_MENU_DELAY_MS);
     } catch (err) {
-      alert("Submission failed: " + err.message + "\nPlease try again.");
+      showSubmitError(form, describeSubmitFailure({ err, response, bodyText }));
       submitBtn.disabled = false;
       submitBtn.textContent = "Submit";
     }
@@ -199,8 +240,10 @@ function initPhotoUpload(form) {
   const photos = [];
 
   const addFiles = (fileList) => {
-    for (const file of fileList) {
-      if (!file.type.startsWith("image/")) continue;
+    const { accepted, message } = PhotoLimits.takePhotosWithinLimit(fileList);
+    PhotoLimits.setPhotoSizeError(uploadArea, message);
+
+    for (const file of accepted) {
       photos.push(file);
       photoPreview.appendChild(createThumbnail(file, photos));
     }

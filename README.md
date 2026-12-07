@@ -85,7 +85,7 @@ Treat the access keys as sensitive: anyone holding the connection string can rea
    - `EMAIL_TO` (required), `LEGAL_EMAIL` (optional) — utility strike recipients
    - `HR_EMAIL_TO` — injury and offensive behavior recipients, comma-separated for more than one
    - `AZURE_STORAGE_CONNECTION_STRING` — from the storage account's **Access keys** page in the Azure portal. Without it the injury form still works; the manager's form just won't prefill.
-   - Optionally: `AZURE_STORAGE_CONTAINER` (default `injury-drafts`), `MAX_IMAGE_SIZE_MB` (default 20), `DRAFT_RETENTION_DAYS` (default 90), `DRAFT_TIMEOUT_MS` (default 3000), `SITE_URL` (only if the site is served from somewhere other than its Netlify URL)
+   - Optionally: `AZURE_STORAGE_CONTAINER` (default `injury-drafts`), `MAX_IMAGE_SIZE_MB` (default 25), `DRAFT_RETENTION_DAYS` (default 90), `DRAFT_TIMEOUT_MS` (default 3000), `SITE_URL` (only if the site is served from somewhere other than its Netlify URL)
 3. Deploy. The forms are live at your Netlify URL.
 
 See **NETLIFY.md** for full deploy and env details.

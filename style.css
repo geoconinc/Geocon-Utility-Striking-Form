@@ -265,6 +265,16 @@ textarea {
   font-size: 0.9rem;
 }
 
+.upload-area .upload-limit {
+  margin-top: 4px;
+  font-size: 0.82rem;
+}
+
+.field.invalid .upload-area {
+  border-color: var(--error);
+  background: rgba(212, 64, 64, 0.04);
+}
+
 .upload-area input[type="file"] {
   position: absolute;
   inset: 0;
@@ -316,6 +326,32 @@ textarea {
 }
 
 /* ---- Submit ---- */
+
+.submit-error {
+  margin: 0 28px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--error);
+  border-radius: var(--radius);
+  background: rgba(212, 64, 64, 0.08);
+  color: var(--text);
+}
+
+.submit-error strong {
+  display: block;
+  color: var(--error);
+  margin-bottom: 6px;
+}
+
+.submit-error p {
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.submit-error .submit-error-hint {
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--text-light);
+}
 
 .submit-btn {
   display: block;

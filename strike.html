@@ -215,8 +215,10 @@
             <line x1="12" y1="3" x2="12" y2="15"/>
           </svg>
           <p>Tap to select photos or drag &amp; drop</p>
+          <p class="upload-limit">Maximum 25 MB per photo</p>
           <input type="file" id="photoUpload" name="photos" multiple accept="image/*">
         </div>
+        <p class="error-msg photo-size-error"></p>
         <div class="photo-preview" id="photoPreview"></div>
       </div>
 
@@ -236,6 +238,8 @@
     </div>
   </div>
 
+  <script src="submit-helpers.js"></script>
+  <script src="photo-limits.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

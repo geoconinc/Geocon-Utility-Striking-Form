@@ -1,7 +1,7 @@
 const parser = require("lambda-multipart-parser");
 const nodemailer = require("nodemailer");
 
-const MAX_IMAGE_SIZE_BYTES = (parseInt(process.env.MAX_IMAGE_SIZE_MB || "20", 10) || 20) * 1024 * 1024;
+const MAX_IMAGE_SIZE_BYTES = (parseInt(process.env.MAX_IMAGE_SIZE_MB || "25", 10) || 25) * 1024 * 1024;
 
 const FORM_FIELDS = [
   "projectNumber",
@@ -130,7 +130,7 @@ exports.handler = async (event) => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             success: false,
-            error: `Image "${f.filename || "file"}" is too large. Maximum size is ${Math.round(MAX_IMAGE_SIZE_BYTES / (1024 * 1024))} MB per image.`,
+            error: `Image "${f.filename || "file"}" is too large. Maximum size is ${Math.round(MAX_IMAGE_SIZE_BYTES / (1024 * 1024))} MB per photo.`,
           }),
         };
       }
